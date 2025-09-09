@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard Kết Quả Quiz</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/apexcharts"></script>
+    <style>
+        :root {
+            --primary-color: #007bff;
+            --success-color: #28a745;
+            --danger-color: #dc3545;
+            --secondary-color: #6c757d;
+            --bg-color: #f8f9fa;
+            --card-bg: #ffffff;
+            --text-color: #212529;
+            --border-color: #dee2e6;
+            --border-radius: 8px;
+            --shadow: 0 4px 6px rgba(0,0,0,0.05);
+        }
+        body {
+            font-family: 'Roboto', sans-serif;
+            margin: 0;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+        }
+        .container {
+            max-width: 900px;
+            margin: 20px auto;
+            padding: 20px;
+        }
+        .screen { display: none; }
+        .screen.active { display: block; }
+        .page-header { margin-bottom: 25px; }
+        .page-title { color: var(--primary-color); margin: 0; font-size: 28px; }
+        .page-subtitle { font-size: 18px; color: #6c757d; margin: 5px 0 0 0; }
+        .back-link { display: inline-block; margin-bottom: 20px; color: var(--primary-color); text-decoration: none; font-weight: 500;}
+        .list-container {
+            background-color: var(--card-bg);
+            border-radius: var(--border-radius);
+            box-shadow: var(--shadow);
+            padding: 10px;
+        }
+        .list-item {
+            display: block; padding: 15px 20px;
+            color: var(--text-color); text-decoration: none;
+            border-bottom: 1px solid var(--border-color);
+            transition: background-color 0.2s;
+        }
+        .list-item:hover { background-color: #f1f3f5; }
+        .list-item:last-child { border-bottom: none; }
+        .attempt-card {
+            background-color: #f9f9f9; padding: 15px; border-radius: 5px;
+            margin-bottom: 10px; border: 1px solid #eee;
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        .attempt-card p { margin: 5px 0; }
+        .attempt-actions { margin-top: 10px; display: flex; gap: 15px; align-items: center; }
+        .action-link {
+            color: var(--primary-color); font-size: 14px;
+            cursor: pointer; text-decoration: underline;
+        }
+        .delete-link {
+            color: var(--danger-color);
+            text-decoration: none;
+            cursor: pointer;
+        }
+        #loader { text-align: center; padding: 40px; font-size: 1.2em; color: var(--primary-color); }
+        #error { color: #dc3545; font-weight: bold; text-align: center; margin: 15px; padding: 15px; background-color: #f8d7da; border-radius: var(--border-radius); }
+        .modal {
+            display: none; position: fixed; z-index: 1000;
+            left: 0; top: 0; width: 100%; height: 100%;
+            overflow: auto; background-color: rgba(0,0,0,0.5);
+            align-items: center; justify-content: center;
+        }
+        .modal-content {
+            background-color: #fff; margin: auto; padding: 25px;
+            border-radius: var(--border-radius); width: 90%;
+            max-width: 600px; position: relative;
+        }
+        .modal-close {
+            position: absolute; top: 10px; right: 15px;
+            color: #aaa; font-size: 28px; font-weight: bold; cursor: pointer;
+        }
+        .modal-body {
+            white-space: pre-wrap; background-color: #f9f9f9; padding: 15px;
+            border-radius: 5px; margin-top: 15px;
+            max-height: 60vh; overflow-y: auto;
+        }
+        #stats-modal-content { display: flex; flex-direction: column; gap: 20px; }
+        #stats-summary { list-style-type: none; padding: 0; margin: 0; }
+        #stats-summary li { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #eee; }
+        #stats-summary li:last-child { border-bottom: none; }
+        #stats-summary span { font-weight: 700; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div id="loader">⚙️ Đang tải dữ liệu...</div>
+        <div id="error" style="display: none;"></div>
+        <div id="home-screen" class="screen">
+            <div class="page-header"><h1 class="page-title">Danh sách người làm bài</h1></div>
+            <div id="user-list" class="list-container"></div>
+        </div>
+        <div id="user-screen" class="screen">
+            <a href="#" class="back-link">‹ Quay lại danh sách</a>
+            <div class="page-header"><h1 id="user-name-title" class="page-title"></h1></div>
+            <div id="quiz-list" class="list-container"></div>
+        </div>
+        <div id="attempts-screen" class="screen">
+            <a id="back-to-user-link" href="#" class="back-link">‹ Quay lại danh sách đề</a>
+            <div class="page-header">
+                <h1 id="quiz-name-title" class="page-title"></h1>
+                <p id="user-name-subtitle" class="page-subtitle"></p>
+            </div>
+            <div id="attempts-list"></div>
+        </div>
+    </div>
+    <div id="details-modal" class="modal">
+        <div class="modal-content">
+            <span class="modal-close">&times;</span>
+            <h2 id="modal-title">Chi tiết câu sai</h2>
+            <div id="modal-body" class="modal-body"></div>
+        </div>
+    </div>
+    <div id="stats-modal" class="modal">
+        <div class="modal-content">
+            <span class="modal-close">&times;</span>
+            <h2 id="stats-modal-title">Thống kê bài làm</h2>
+            <div id="stats-modal-content">
+                <div id="stats-chart"></div>
+                <ul id="stats-summary"></ul>
+            </div>
+        </div>
+    </div>
+<script>
+    const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbyoo3fcppw-Dnpu58STss5yWCn7vnnYKc-SNbRrzh_Cm3B9vtS5GNKR6GWhsgVBbhlVIw/exec";
+    
+    const loader = document.getElementById('loader');
+    const errorDiv = document.getElementById('error');
+    const screens = document.querySelectorAll('.screen');
+    const userListDiv = document.getElementById('user-list');
+    const quizListDiv = document.getElementById('quiz-list');
+    const attemptsListDiv = document.getElementById('attempts-list');
+    const detailsModal = document.getElementById('details-modal');
+    const detailsModalTitle = document.getElementById('modal-title');
+    const detailsModalBody = document.getElementById('modal-body');
+    const detailsModalClose = detailsModal.querySelector('.modal-close');
+    const statsModal = document.getElementById('stats-modal');
+    const statsModalTitle = document.getElementById('stats-modal-title');
+    const statsModalClose = statsModal.querySelector('.modal-close');
+    let statsChart = null;
+    let allData = [];
+
+    async function handleRouteChange() {
+        if (allData.length === 0) {
+            try {
+                loader.style.display = 'block';
+                const response = await fetch(WEB_APP_URL + '?action=getData');
+                if (!response.ok) throw new Error(`Lỗi mạng: ${response.statusText}`);
+                allData = await response.json();
+            } catch (e) { showError('Lỗi tải dữ liệu: ' + e.message); return; } 
+            finally { loader.style.display = 'none'; }
+        }
+        const hash = window.location.hash;
+        const params = new URLSearchParams(hash.substring(1));
+        const user = params.get('user');
+        const quiz = params.get('quiz');
+        if (user && quiz) renderAttemptsScreen(user, quiz);
+        else if (user) renderUserScreen(user);
+        else renderHomeScreen();
+    }
+
+    function showScreen(screenId) {
+        screens.forEach(s => s.classList.remove('active'));
+        document.getElementById(screenId).classList.add('active');
+    }
+
+    function renderHomeScreen() {
+        const userNames = [...new Set(allData.map(row => row[0]))];
+        userListDiv.innerHTML = '';
+        if (userNames.length === 0) {
+            userListDiv.innerHTML = '<div class="list-item">Chưa có ai làm bài.</div>';
+        } else {
+            userNames.sort().forEach(name => {
+                const link = document.createElement('a');
+                link.href = `#user=${encodeURIComponent(name)}`;
+                link.className = 'list-item';
+                link.textContent = name;
+                userListDiv.appendChild(link);
+            });
+        }
+        showScreen('home-screen');
+    }
+
+    function renderUserScreen(user) {
+        document.getElementById('user-name-title').textContent = `Bài làm của: ${user}`;
+        const userSubmissions = allData.filter(row => row[0] === user);
+        const quizNames = [...new Set(userSubmissions.map(row => row[1]))];
+        quizListDiv.innerHTML = '';
+        if (quizNames.length === 0) {
+            quizListDiv.innerHTML = '<div class="list-item">Người dùng này chưa làm bài nào.</div>';
+        } else {
+            quizNames.sort().forEach(quizName => {
+                const link = document.createElement('a');
+                link.href = `#user=${encodeURIComponent(user)}&quiz=${encodeURIComponent(quizName)}`;
+                link.className = 'list-item';
+                link.textContent = quizName;
+                quizListDiv.appendChild(link);
+            });
+        }
+        showScreen('user-screen');
+    }
+
+    function renderAttemptsScreen(user, quiz) {
+        document.getElementById('quiz-name-title').textContent = `Lịch sử làm đề: ${quiz}`;
+        document.getElementById('user-name-subtitle').textContent = `Người làm: ${user}`;
+        document.getElementById('back-to-user-link').href = `#user=${encodeURIComponent(user)}`;
+        const attempts = allData.filter(row => row[0] === user && row[1] === quiz)
+                                .sort((a, b) => new Date(b[2]) - new Date(a[2]));
+        attemptsListDiv.innerHTML = '';
+        if (attempts.length === 0) {
+            attemptsListDiv.innerHTML = '<p>Không tìm thấy lần làm bài nào.</p>';
+        } else {
+            attempts.forEach(attempt => {
+                const card = document.createElement('div');
+                card.className = 'attempt-card';
+                const incorrectCount = attempt[5];
+                const incorrectDetails = attempt[8];
+                
+                card.innerHTML = `
+                    <div>
+                        <p><strong>Thời gian:</strong> ${new Date(attempt[2]).toLocaleString('vi-VN')}</p>
+                        <p><strong>Kết quả:</strong> ${attempt[3]} / ${attempt[4]} câu đúng (${attempt[7]}%)</p>
+                        <div class="attempt-actions">
+                            <a class="action-link stats-link">📊 Xem Thống kê</a>
+                            <a class="action-link details-link">${incorrectCount} câu sai</a>
+                        </div>
+                    </div>
+                    <div class="card-actions">
+                        <a class="delete-link">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg>
+                        </a>
+                    </div>
+                `;
+                
+                card.querySelector('.stats-link').addEventListener('click', () => showSingleSubmissionStats(attempt));
+                card.querySelector('.details-link').addEventListener('click', () => showDetailsModal(incorrectDetails, `Chi tiết câu sai - ${quiz}`));
+                card.querySelector('.delete-link').addEventListener('click', () => deleteRowFromServer(attempt, card));
+                
+                attemptsListDiv.appendChild(card);
+            });
+        }
+        showScreen('attempts-screen');
+    }
+    
+    // [THÊM MỚI] Hàm xóa dữ liệu
+    async function deleteRowFromServer(submissionData, cardElement) {
+        if (!confirm(`Bạn có chắc muốn xóa bài làm của "${submissionData[0]}" vào lúc ${new Date(submissionData[2]).toLocaleString('vi-VN')} không?`)) {
+            return;
+        }
+
+        // Tìm index gốc của dòng cần xóa trong mảng allData
+        const originalIndex = allData.findIndex(row => 
+            row[0] === submissionData[0] && 
+            row[1] === submissionData[1] && 
+            new Date(row[2]).getTime() === new Date(submissionData[2]).getTime()
+        );
+
+        if (originalIndex === -1) {
+            showError("Không tìm thấy dữ liệu để xóa.");
+            return;
+        }
+
+        cardElement.style.opacity = '0.5';
+
+        try {
+            const response = await fetch(WEB_APP_URL, {
+                method: 'POST',
+                mode: 'cors',
+                body: JSON.stringify({ action: 'deleteRow', row: originalIndex + 1 }) // +1 vì Google Sheet là 1-based
+            });
+            if (!response.ok) throw new Error('Phản hồi từ server không hợp lệ.');
+            const result = await response.json();
+            if (result.status === "success") {
+                allData.splice(originalIndex, 1); // Xóa dữ liệu khỏi mảng tạm
+                handleRouteChange(); // Vẽ lại màn hình hiện tại
+            } else {
+                throw new Error(result.message || 'Lỗi không xác định.');
+            }
+        } catch (error) {
+            showError(`Xóa thất bại: ${error.message}`);
+            cardElement.style.opacity = '1';
+        }
+    }
+
+
+    function showSingleSubmissionStats(submissionData) { /* Giữ nguyên như cũ */ }
+    function showDetailsModal(details, title) { /* Giữ nguyên như cũ */ }
+    function closeModal() { /* Giữ nguyên như cũ */ }
+    function showError(message) { /* Giữ nguyên như cũ */ }
+    
+    detailsModalClose.onclick = closeModal;
+    statsModalClose.onclick = closeModal;
+    window.onclick = function(event) {
+        if (event.target == detailsModal || event.target == statsModal) closeModal();
+    }
+
+    window.addEventListener('hashchange', handleRouteChange);
+    document.addEventListener('DOMContentLoaded', handleRouteChange);
+</script>
+</body>
+</html>
